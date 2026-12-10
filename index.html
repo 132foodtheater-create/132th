@@ -142,7 +142,7 @@
   li.soldout .photo { filter: grayscale(1); opacity: 0.45; }
   li.unknown .tag, .detail-head.unknown .tag { color: var(--muted); }
   .tabs {
-    display: flex; gap: 4px; margin: -28px 0 0; overflow-x: auto;
+    display: flex; gap: 4px; margin: 0; overflow-x: auto;
     border-bottom: 1px solid var(--rule); scrollbar-width: none;
   }
   .tabs::-webkit-scrollbar { display: none; }
@@ -163,6 +163,29 @@
     color: color-mix(in srgb, var(--ink) 60%, var(--paper));
     margin: 16px 0 28px;
   }
+  .price {
+    display: block; font-family: var(--serif-en); font-size: 16px;
+    letter-spacing: 0.04em; color: var(--ink);
+  }
+  .tabs-wrap { position: relative; margin: -28px 0 0; }
+  .arrow {
+    position: absolute; top: 0; bottom: 1px; width: 44px; padding: 0; border: 0;
+    display: none; align-items: center; font: inherit; font-size: 24px; line-height: 1;
+    color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .arrow::before { display: inline-block; }
+  .arrow-l { left: 0; justify-content: flex-start; padding-left: 8px;
+    background: linear-gradient(to right, var(--paper) 40%, transparent); }
+  .arrow-r { right: 0; justify-content: flex-end; padding-right: 8px;
+    background: linear-gradient(to left, var(--paper) 40%, transparent); }
+  .arrow-l::before { content: "‹"; }
+  .arrow-r::before { content: "›"; animation: nudge 1.6s ease-in-out infinite; }
+  @keyframes nudge { 50% { transform: translateX(5px); } }
+  @media (prefers-reduced-motion: reduce) { .arrow-r::before { animation: none; } }
+  .tabs-wrap.can-left .arrow-l, .tabs-wrap.can-right .arrow-r { display: flex; }
+  li.soldout .price { color: var(--muted); }
+  .detail-price { font-family: var(--serif-en); font-size: 20px; margin: 6px 0 0; }
+  .detail-price:empty { display: none; }
   footer {
     text-align: center;
     font-size: 13px;
@@ -227,8 +250,12 @@
     <h1>今日蛋糕</h1>
     <span class="ornament" aria-hidden="true"></span>
   </header>
-  <nav class="tabs" id="tabs" role="tablist" aria-label="蛋糕分類"></nav>
-  <p class="hint">點擊圖片可放大，並查看蛋糕介紹</p>
+    <div class="tabs-wrap" id="tabs-wrap">
+    <nav class="tabs" id="tabs" role="tablist" aria-label="蛋糕分類"></nav>
+    <button class="arrow arrow-l" type="button" aria-label="向左查看分類"></button>
+    <button class="arrow arrow-r" type="button" aria-label="向右查看分類"></button>
+  </div>
+  <p class="hint"><span id="swipe-hint" hidden>← 左右滑動，查看更多系列 →<br></span>點擊圖片可放大，並查看蛋糕介紹</p>
   <div id="menu" aria-live="polite"><p class="loading">載入中…</p></div>
 
   <dialog id="detail" aria-labelledby="detail-name">
@@ -237,6 +264,7 @@
     <div class="detail-body">
       <div class="detail-head" id="detail-head"><h3 id="detail-name"></h3></div>
       <p class="detail-note" id="detail-note"></p>
+      <p class="detail-price" id="detail-price"></p>
       <p class="detail-desc" id="detail-desc"></p>
     </div>
   </dialog>
@@ -276,7 +304,14 @@
     "法式千層蛋糕": "薄餅與奶餡一層層堆疊，口感細緻柔軟。",
     "橘丁核桃布朗尼": "濃郁的巧克力布朗尼，加入橘丁與核桃，香氣與口感層次豐富。",
   };
-  let sheetDescriptions = {};
+   let sheetDescriptions = {}, sheetPrices = {};
+  // 價格：純數字顯示成 $180，其他文字（例如「時價」）原樣顯示
+  const formatPrice = v => {
+    const s = String(v || "").trim();
+    if (!s) return "";
+    const num = s.replace(/^NT\$?|^\$|元$|,/gi, "").trim();
+    return /^\d+(\.\d+)?$/.test(num) ? "$" + Number(num) : s;
+  };
 
   // Photos extracted from the sheet's 蛋糕圖片 column, keyed by cake name.
   const PHOTOS = {
@@ -381,6 +416,8 @@
     const nameWrap = el("span", "text");
     nameWrap.append(el("span", "name", title));
     if (m) nameWrap.append(el("span", "note", m[2]));
+        const price = sheetPrices[rawName];
+    if (price) nameWrap.append(el("span", "price", price));
     li.append(nameWrap, el("span", "leader"));
 
     const { state, nodes } = stockNodes(rawQty);
@@ -424,6 +461,7 @@
     document.getElementById("detail-name").textContent = m ? m[1] : rawName;
     document.getElementById("detail-note").textContent = m ? m[2] : "";
     document.getElementById("detail-desc").textContent = describe(rawName);
+    document.getElementById("detail-price").textContent = sheetPrices[rawName] || "";
     const head = document.getElementById("detail-head");
     head.replaceChildren(head.firstElementChild);
     const { state, nodes } = stockNodes(rawQty);
@@ -469,6 +507,20 @@
     return [...map.values()];
   }
 
+    const tabsEl = document.getElementById("tabs");
+  const tabsWrap = document.getElementById("tabs-wrap");
+  const swipeHint = document.getElementById("swipe-hint");
+  function updateScrollHint() {
+    const max = tabsEl.scrollWidth - tabsEl.clientWidth;
+    tabsWrap.classList.toggle("can-left", tabsEl.scrollLeft > 4);
+    tabsWrap.classList.toggle("can-right", tabsEl.scrollLeft < max - 4);
+    swipeHint.hidden = max <= 4;
+  }
+  tabsEl.addEventListener("scroll", updateScrollHint, { passive: true });
+  window.addEventListener("resize", updateScrollHint);
+  tabsWrap.querySelector(".arrow-l").addEventListener("click", () => tabsEl.scrollBy({ left: -200, behavior: "smooth" }));
+  tabsWrap.querySelector(".arrow-r").addEventListener("click", () => tabsEl.scrollBy({ left: 200, behavior: "smooth" }));
+  if (document.fonts) document.fonts.ready.then(updateScrollHint);
   function render(groups) {
     lastGroups = groups;
     const tabs = buildTabs(groups);
@@ -482,6 +534,7 @@
       return b;
     }));
     const tab = tabs.find(t => t.id === activeTab);
+        updateScrollHint();
     const items = flatten(groups).filter(tab.test);
     // 有貨 → 請洽店員 → 售完（同等級維持原本順序）
     const rank = ([, qty]) => ({ "": 0, last: 0, unknown: 1, soldout: 2 }[stockNodes(qty).state]);
@@ -520,16 +573,19 @@
       const rows = parseCSV(await res.text());
       // gviz silently returns the first tab when 介紹 doesn't exist; require its header.
       if (!rows.some(r => (r[0] || "").trim() === "蛋糕名稱" && (r[1] || "").trim() === "介紹")) return;
-           const map = {}, tagMap = {};
-      for (const [name = "", desc = "", tag = ""] of rows) {
+                 const map = {}, tagMap = {}, priceMap = {};
+      for (const [name = "", desc = "", tag = "", price = ""] of rows) {
         const n = name.trim();
         if (!n || n === "蛋糕名稱") continue;
         if (desc.trim()) map[n] = desc.trim();
         const t = tag.split(/[,，、;；]/).map(s => s.trim()).filter(Boolean);
         if (t.length) tagMap[n] = t;
+        const p = formatPrice(price);
+        if (p) priceMap[n] = p;
       }
       sheetDescriptions = map;
       sheetTags = tagMap;
+      sheetPrices = priceMap;
       if (lastGroups.length) render(lastGroups);
     } catch (err) {}
   }
