@@ -186,6 +186,20 @@
   li.soldout .price { color: var(--muted); }
   .detail-price { font-family: var(--serif-en); font-size: 20px; margin: 6px 0 0; }
   .detail-price:empty { display: none; }
+    .hot-fab {
+    position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
+    z-index: 5; display: flex; align-items: center; gap: 6px;
+    font: inherit; font-size: 14px; letter-spacing: 0.08em;
+    padding: 10px 16px; border: 0; border-radius: 999px; cursor: pointer;
+    background: var(--ink); color: var(--paper);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .hot-fab[hidden] { display: none; }
+  .hot-fab:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  #hot { overflow: hidden; }
+  .hot-scroll { max-height: calc(100dvh - 32px); overflow: auto; }
+  .hot-img { display: block; width: 100%; height: auto; min-height: 200px; background: var(--rule); }
   footer {
     text-align: center;
     font-size: 13px;
@@ -269,6 +283,15 @@
     </div>
   </dialog>
 
+    <button class="hot-fab" id="hot-fab" type="button" hidden>
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3c0 1.2 1 1.2 1 2.4M12 3c0 1.2 1 1.2 1 2.4"/></svg>
+    冬季熱飲
+  </button>
+  <dialog id="hot" aria-label="冬季熱飲菜單">
+    <div class="hot-scroll"><img class="hot-img" id="hot-img" alt="冬季熱飲菜單"></div>
+    <button class="close" type="button" aria-label="關閉">×</button>
+  </dialog>
+  
   <footer>
     <p class="status" id="status"></p>
     <p>數量每分鐘自動更新，實際以現場為準</p>
@@ -589,7 +612,21 @@
       if (lastGroups.length) render(lastGroups);
     } catch (err) {}
   }
-
+  // ── 冬季熱飲：浮動按鈕 + 菜單圖片。季節結束時，把下面改成 "" 就會整個隱藏 ──
+  const HOT_DRINK_MENU = "img/hot-drinks.jpg";
+  const hotFab = document.getElementById("hot-fab");
+  const hotDialog = document.getElementById("hot");
+  if (HOT_DRINK_MENU) {
+    hotFab.hidden = false;
+    hotFab.addEventListener("click", () => {
+      const img = document.getElementById("hot-img");
+      if (!img.getAttribute("src")) img.src = fullSrc(HOT_DRINK_MENU);
+      hotDialog.showModal();
+    });
+  }
+  hotDialog.querySelector(".close").addEventListener("click", () => hotDialog.close());
+  hotDialog.addEventListener("click", e => { if (e.target === hotDialog) hotDialog.close(); });
+  
   loadDescriptions();
   load();
   setInterval(load, REFRESH_MS);
